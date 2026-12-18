@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="id" class="scroll-smooth">
 <head>
@@ -364,7 +365,7 @@
         <div id="statusIconWrap" class="shrink-0 mt-0.5"></div>
         <div class="flex-1 min-w-0 space-y-2">
           <h3 id="statusTitle" class="text-sm font-semibold"></h3>
-          <p id="statusMessage" class="text-xs sm:text-sm leading-relaxed opacity-90 break-words"></p>
+          <p id="statusMessage" class="text-xs sm:text-sm leading-relaxed opacity-90 break-words whitespace-pre-line"></p>
           <div id="statusActions" class="flex flex-wrap gap-2 pt-1"></div>
         </div>
       </div>
@@ -819,8 +820,6 @@
 
       /**
        * Menampilkan pesan notifikasi toast singkat tanpa memakai alert()
-       * @param {string} message - Pesan yang ingin ditampilkan
-       * @param {'default'|'success'|'error'} type - Jenis warna toast
        */
       function showToast(message, type = 'default') {
         try {
@@ -845,6 +844,59 @@
         } catch (err) {
           // Abaikan error UI minor
         }
+      }
+
+      /**
+       * Mengubah berbagai bentuk respons error dari server/Vercel (termasuk Object) menjadi teks aman
+       * Mencegah munculnya error "[object Object]" di layar
+       */
+      function formatApiError(data, status) {
+        if (!data) {
+          return {
+            message: `Server mengembalikan kode status ${status}.`,
+            isRuntimeCrash: status >= 500,
+          };
+        }
+
+        // Format standar backend kita: { ok: false, error: "pesan string" }
+        if (typeof data.error === 'string' && data.error.trim()) {
+          return {
+            message: data.error.trim(),
+            isRuntimeCrash: status >= 500,
+          };
+        }
+
+        // Format bawaan crash Vercel Serverless Function: { error: { code: "...", message: "..." } }
+        if (data.error && typeof data.error === 'object') {
+          const code = String(data.error.code || status || '');
+          const msg = String(data.error.message || data.error.details || '').trim();
+          const isCrash = /FUNCTION_INVOCATION_FAILED|MODULE|SYNTAX|500|504/i.test(`${code} ${msg}`) || status >= 500;
+
+          if (isCrash) {
+            const detail = msg ? `${code ? code + ': ' : ''}${msg}` : `Kode ${code || 500}`;
+            return {
+              message: `Fungsi backend api/transcript.js mengalami crash di Vercel (${detail}).\nPerbarui file api/transcript.js dan package.json sesuai PANDUAN_GITHUB_VERCEL.md terbaru, atau cek detailnya di Dashboard Vercel → Logs.`,
+              isRuntimeCrash: true,
+            };
+          }
+
+          return {
+            message: msg || (code ? `Error server (${code}).` : JSON.stringify(data.error)),
+            isRuntimeCrash: false,
+          };
+        }
+
+        if (typeof data.message === 'string' && data.message.trim()) {
+          return {
+            message: data.message.trim(),
+            isRuntimeCrash: status >= 500,
+          };
+        }
+
+        return {
+          message: `Server mengembalikan kode status ${status}.`,
+          isRuntimeCrash: status >= 500,
+        };
       }
 
       /**
@@ -1217,6 +1269,8 @@
 
         const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
         const lang = el.langSelect.value || 'auto';
+        const endpointBase = (state.apiEndpoint || DEFAULT_API_ENDPOINT).replace(/\/+$/, '');
+        const requestUrl = `${endpointBase}?url=${encodeURIComponent(watchUrl)}&lang=${encodeURIComponent(lang)}`;
 
         setLoading(true);
         el.transcriptSection.classList.add('hidden');
@@ -1235,9 +1289,6 @@
         const metaPromise = fetchFallbackMetadata(videoId);
 
         try {
-          const endpointBase = (state.apiEndpoint || DEFAULT_API_ENDPOINT).replace(/\/+$/, '');
-          const requestUrl = `${endpointBase}?url=${encodeURIComponent(watchUrl)}&lang=${encodeURIComponent(lang)}`;
-
           const controller = new AbortController();
           const timeoutId = setTimeout(() => controller.abort(), 32000);
 
@@ -1261,15 +1312,22 @@
           }
 
           if (!isJson) {
+            if (response.status >= 500) {
+              const err = new Error(`Fungsi backend api/transcript.js mengalami crash di Vercel (HTTP ${response.status}). Periksa Logs di dashboard Vercel dan pastikan file api/transcript.js serta package.json sudah sesuai panduan terbaru.`);
+              err.isServerMessage = true;
+              err.isRuntimeCrash = true;
+              throw err;
+            }
             throw new Error('BACKEND_INVALID_RESPONSE');
           }
 
-          const data = await response.json();
+          const data = await response.json().catch(() => null);
 
           if (!response.ok || !data || data.ok === false) {
-            const serverMsg = (data && data.error) ? data.error : `Server mengembalikan kode ${response.status}.`;
-            const err = new Error(serverMsg);
+            const parsedError = formatApiError(data, response.status);
+            const err = new Error(parsedError.message);
             err.isServerMessage = true;
+            err.isRuntimeCrash = parsedError.isRuntimeCrash;
             throw err;
           }
 
@@ -1332,14 +1390,14 @@
           el.sourceNoticeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70';
           el.sourceNoticeText.textContent = 'Thumbnail dimuat • Menunggu Transkrip';
 
-          if (err.name === 'AbortError') {
+          if (err && err.name === 'AbortError') {
             showStatus({
               type: 'error',
               title: 'Waktu Permintaan Habis',
               message: 'Server membutuhkan waktu terlalu lama untuk mengambil transkrip video ini. Silakan coba lagi beberapa saat.',
               actions: [{ label: 'Coba Lagi', primary: true, onClick: () => handleFetchTranscript(rawUrl) }],
             });
-          } else if (err.message === 'BACKEND_NOT_FOUND' || err.message === 'BACKEND_INVALID_RESPONSE' || err.name === 'TypeError') {
+          } else if (err && (err.message === 'BACKEND_NOT_FOUND' || err.message === 'BACKEND_INVALID_RESPONSE' || err.name === 'TypeError')) {
             showStatus({
               type: 'info',
               title: 'Thumbnail Berhasil Dimuat — Backend Belum Aktif',
@@ -1350,16 +1408,27 @@
               ],
             });
           } else {
+            const safeMessage = err && typeof err.message === 'string' && err.message !== '[object Object]'
+              ? err.message
+              : 'Terjadi kesalahan saat menghubungi server transkrip. Pastikan video bersifat publik dan memiliki subtitle.';
+
+            const actions = [
+              { label: 'Input Manual', primary: true, onClick: openManualPanel },
+              { label: 'Coba Lagi', onClick: () => handleFetchTranscript(rawUrl) },
+            ];
+
+            if (err && err.isRuntimeCrash) {
+              actions.push({
+                label: 'Cek Respon API',
+                onClick: () => window.open(requestUrl, '_blank', 'noopener,noreferrer'),
+              });
+            }
+
             showStatus({
               type: 'error',
-              title: 'Transkrip Tidak Dapat Diambil',
-              message: err.isServerMessage
-                ? err.message
-                : 'Terjadi kesalahan saat menghubungi server transkrip. Pastikan video bersifat publik dan memiliki subtitle.',
-              actions: [
-                { label: 'Input Manual', primary: true, onClick: openManualPanel },
-                { label: 'Coba Lagi', onClick: () => handleFetchTranscript(rawUrl) },
-              ],
+              title: err && err.isRuntimeCrash ? 'Backend Server Vercel Error' : 'Transkrip Tidak Dapat Diambil',
+              message: safeMessage,
+              actions,
             });
           }
         } finally {
@@ -2233,3 +2302,4 @@
   </script>
 </body>
 </html>
+```
