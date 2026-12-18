@@ -1,0 +1,2235 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="description" content="Ekstrak, baca, cari, dan unduh transkrip video YouTube secara akurat dalam format DOC dan PDF. Ringan, rapi, dan optimal untuk HP Android." />
+  <meta name="theme-color" content="#dc2626" />
+  <title>TranskripYT — Ekstrak & Unduh Transkrip YouTube</title>
+
+  <!-- Font Inter untuk tipografi modern dan mudah dibaca di Android maupun Desktop -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Konfigurasi Tailwind: aktifkan dark mode berbasis class dan font Inter
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          boxShadow: {
+            soft: '0 2px 12px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
+            card: '0 10px 30px -12px rgba(15, 23, 42, 0.08)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Inisialisasi tema lebih awal agar tidak terjadi kedipan putih/gelap saat dimuat -->
+  <script>
+    (function () {
+      try {
+        const savedTheme = localStorage.getItem('transkripyt_theme');
+        if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (err) {
+        // Abaikan jika penyimpanan lokal dibatasi
+      }
+    })();
+  </script>
+
+  <!-- jsPDF untuk membuat dokumen PDF teks-asli (tajam, ringan, bebas blank di Android) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+
+  <style>
+    /* Gaya tambahan minimal untuk animasi ringan, highlight pencarian, dan mode cetak */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-fade-up {
+      animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: scale(0.96) translateY(-4px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .animate-pop-in {
+      animation: popIn 0.16s ease-out forwards;
+    }
+
+    /* Highlight kata yang cocok saat mencari di dalam transkrip */
+    mark.hl {
+      background-color: #fef08a;
+      color: #1e293b;
+      padding: 0 2px;
+      border-radius: 4px;
+      font-weight: 500;
+    }
+    .dark mark.hl {
+      background-color: #ca8a04;
+      color: #ffffff;
+    }
+
+    /* Scrollbar rapi pada area transkrip */
+    .transcript-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .transcript-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .transcript-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+
+    /* Gaya cetak (Print / Simpan PDF Unicode) agar hasil rapi tanpa tombol navigasi */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-reset {
+        max-height: none !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+      }
+      .print-block {
+        display: block !important;
+      }
+      .print-text-dark {
+        color: #0f172a !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col overflow-x-hidden transition-colors duration-200">
+
+  <!-- ===================== HEADER ===================== -->
+  <header class="no-print sticky top-0 z-30 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="w-full max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Logo & Nama Aplikasi -->
+      <a href="#top" class="flex items-center gap-2.5 min-w-0 group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center shadow-sm shrink-0 group-hover:bg-red-700 transition-colors">
+          <!-- Ikon SVG Logo (Play + Garis Teks) -->
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 6h14M5 10h10" />
+            <path d="M5 14h6" />
+            <path d="M15 14l5 3-5 3v-6z" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="font-bold text-base tracking-tight leading-none text-slate-900 dark:text-white">
+            Transkrip<span class="text-red-600">YT</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 hidden sm:block">
+            YouTube Transcript Extractor
+          </p>
+        </div>
+      </a>
+
+      <!-- Tombol Utilitas Kanan: Pengaturan Backend & Tema -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="openSettingsBtn"
+          type="button"
+          title="Pengaturan Endpoint API"
+          aria-label="Buka pengaturan API"
+          class="min-w-[40px] min-h-[40px] p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+        >
+          <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+
+        <button
+          id="themeToggleBtn"
+          type="button"
+          title="Ganti tema terang/gelap"
+          aria-label="Ganti tema terang atau gelap"
+          class="min-w-[40px] min-h-[40px] p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+        >
+          <!-- Ikon Bulan (tampil saat mode terang) -->
+          <svg class="w-[18px] h-[18px] block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <!-- Ikon Matahari (tampil saat mode gelap) -->
+          <svg class="w-[18px] h-[18px] hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5" />
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== KONTEN UTAMA ===================== -->
+  <main id="top" class="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-7 sm:py-10 space-y-6">
+
+    <!-- Bagian Judul Utama -->
+    <section class="no-print text-center space-y-2.5">
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
+        Ambil Transkrip Video YouTube
+      </h1>
+      <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-xl mx-auto leading-relaxed">
+        Tempel link video YouTube untuk melihat thumbnail, membaca transkrip akurat sesuai video, lalu unduh ke format <strong class="font-semibold text-slate-800 dark:text-slate-200">.DOC</strong> atau <strong class="font-semibold text-slate-800 dark:text-slate-200">.PDF</strong>.
+      </p>
+    </section>
+
+    <!-- ===================== KARTU INPUT URL ===================== -->
+    <section class="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-soft p-4 sm:p-5 space-y-3.5">
+      <form id="transcriptForm" class="space-y-3" novalidate>
+        <!-- Baris Input Link -->
+        <div class="relative flex items-center">
+          <div class="absolute left-3.5 text-slate-400 pointer-events-none">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </div>
+          <input
+            id="videoUrlInput"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Tempel link YouTube (contoh: https://youtu.be/...)"
+            aria-label="Link video YouTube"
+            class="w-full min-h-[48px] pl-11 pr-24 py-3 text-sm sm:text-base rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 transition-all"
+          />
+          <!-- Tombol Hapus / Tempel di dalam kolom input -->
+          <div class="absolute right-2 flex items-center gap-1">
+            <button
+              id="clearInputBtn"
+              type="button"
+              title="Hapus link"
+              aria-label="Hapus link"
+              class="hidden p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+            <button
+              id="pasteBtn"
+              type="button"
+              class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300/80 dark:hover:bg-slate-700 transition-colors"
+            >
+              Tempel
+            </button>
+          </div>
+        </div>
+
+        <!-- Baris Kontrol Bahasa & Tombol Submit -->
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative sm:w-48 shrink-0">
+            <select
+              id="langSelect"
+              aria-label="Pilih bahasa transkrip"
+              class="w-full min-h-[46px] pl-3.5 pr-9 py-2.5 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 appearance-none transition-all cursor-pointer"
+            >
+              <option value="auto">Bahasa: Otomatis</option>
+              <option value="id">Indonesia (id)</option>
+              <option value="en">English (en)</option>
+              <option value="jv">Jawa (jv)</option>
+              <option value="ms">Melayu (ms)</option>
+              <option value="ja">Jepang (ja)</option>
+              <option value="ko">Korea (ko)</option>
+              <option value="ar">Arab (ar)</option>
+            </select>
+            <svg class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </div>
+
+          <button
+            id="fetchBtn"
+            type="submit"
+            class="flex-1 min-h-[46px] px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-2 transition-all"
+          >
+            <svg id="fetchIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
+            </svg>
+            <svg id="fetchSpinner" class="w-4 h-4 animate-spin hidden" viewBox="0 0 24 24" fill="none">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+              <path class="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+            </svg>
+            <span id="fetchBtnText">Ambil Transkrip</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- Baris Aksi Cepat: Mendukung Format & Coba Demo -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
+        <span>Mendukung link Video, Shorts, Live, &amp; <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">youtu.be</code></span>
+        <div class="flex items-center gap-3">
+          <button
+            id="toggleManualBtn"
+            type="button"
+            class="font-medium text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 transition-colors underline underline-offset-2"
+          >
+            Input Manual
+          </button>
+          <button
+            id="loadDemoBtn"
+            type="button"
+            class="font-medium text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors"
+          >
+            Coba Contoh Demo
+          </button>
+        </div>
+      </div>
+
+      <!-- Riwayat Pencarian Singkat (Otomatis Muncul Jika Ada) -->
+      <div id="historySection" class="hidden pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Riwayat Terakhir</span>
+          <button id="clearHistoryBtn" type="button" class="text-[11px] text-slate-400 hover:text-red-500 transition-colors">Hapus</button>
+        </div>
+        <div id="historyList" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </section>
+
+    <!-- ===================== PANEL INPUT TRANSKRIP MANUAL (OPSIONAL) ===================== -->
+    <section id="manualPanel" class="no-print hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-soft p-4 sm:p-5 space-y-3 animate-fade-up">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Tempel Transkrip Manual</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+            Cocok untuk memformat ulang teks yang disalin langsung dari fitur <em>"Tampilkan Transkrip"</em> di YouTube (dengan atau tanpa waktu <code class="px-1 rounded bg-slate-100 dark:bg-slate-800">0:12</code>) lalu mengunduhnya ke .DOC/.PDF.
+          </p>
+        </div>
+        <button id="closeManualBtn" type="button" aria-label="Tutup panel manual" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <input
+        id="manualTitleInput"
+        type="text"
+        placeholder="Judul video (opsional, otomatis terisi jika link sudah ada)"
+        class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-500/30"
+      />
+      <textarea
+        id="manualTextInput"
+        rows="5"
+        placeholder="Contoh format:&#10;0:00&#10;Halo semuanya, selamat datang di video ini.&#10;0:05&#10;Hari ini kita akan membahas..."
+        class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-500/30 resize-y"
+      ></textarea>
+      <div class="flex justify-end gap-2">
+        <button id="applyManualBtn" type="button" class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold hover:opacity-90 transition-opacity">
+          Tampilkan &amp; Format Transkrip
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================== KOTAK PESAN ERROR / STATUS ===================== -->
+    <section id="statusBanner" class="no-print hidden rounded-2xl border p-4 sm:p-5 animate-fade-up" role="alert">
+      <div class="flex items-start gap-3">
+        <div id="statusIconWrap" class="shrink-0 mt-0.5"></div>
+        <div class="flex-1 min-w-0 space-y-2">
+          <h3 id="statusTitle" class="text-sm font-semibold"></h3>
+          <p id="statusMessage" class="text-xs sm:text-sm leading-relaxed opacity-90 break-words"></p>
+          <div id="statusActions" class="flex flex-wrap gap-2 pt-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SKELETON LOADING ===================== -->
+    <section id="loadingCard" class="no-print hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-soft p-4 sm:p-5 space-y-4 animate-pulse">
+      <div class="flex flex-col sm:flex-row gap-4">
+        <div class="w-full sm:w-56 aspect-video rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0"></div>
+        <div class="flex-1 space-y-2.5 py-1">
+          <div class="h-5 bg-slate-200 dark:bg-slate-800 rounded-lg w-11/12"></div>
+          <div class="h-4 bg-slate-200 dark:bg-slate-800 rounded-lg w-1/2"></div>
+          <div class="flex gap-2 pt-2">
+            <div class="h-6 w-20 bg-slate-200 dark:bg-slate-800 rounded-full"></div>
+            <div class="h-6 w-24 bg-slate-200 dark:bg-slate-800 rounded-full"></div>
+          </div>
+        </div>
+      </div>
+      <div class="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div class="h-4 bg-slate-200 dark:bg-slate-800 rounded w-full"></div>
+        <div class="h-4 bg-slate-200 dark:bg-slate-800 rounded w-10/12"></div>
+        <div class="h-4 bg-slate-200 dark:bg-slate-800 rounded w-11/12"></div>
+        <div class="h-4 bg-slate-200 dark:bg-slate-800 rounded w-4/5"></div>
+      </div>
+    </section>
+
+    <!-- ===================== KARTU HASIL: THUMBNAIL + VIDEO INFO ===================== -->
+    <section id="videoCard" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-card overflow-hidden animate-fade-up print-reset">
+      <div class="p-4 sm:p-5 flex flex-col sm:flex-row gap-4 sm:gap-5 items-start">
+        <!-- Thumbnail Video YouTube (Rasio 16:9 Responsif) -->
+        <a id="thumbnailLink" href="#" target="_blank" rel="noopener noreferrer" class="relative w-full sm:w-60 shrink-0 rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-800 aspect-video group block focus:outline-none focus:ring-2 focus:ring-red-500">
+          <img
+            id="videoThumbnail"
+            src=""
+            alt="Thumbnail video YouTube"
+            loading="lazy"
+            class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+          <div class="no-print absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+            <div class="w-11 h-11 rounded-full bg-red-600/95 text-white flex items-center justify-center shadow-lg opacity-90 group-hover:scale-110 transition-transform">
+              <svg class="w-5 h-5 ml-0.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </div>
+          </div>
+          <span id="durationBadge" class="hidden absolute bottom-2 right-2 px-1.5 py-0.5 text-[11px] font-semibold rounded bg-black/80 text-white tracking-wide"></span>
+        </a>
+
+        <!-- Detail Video -->
+        <div class="flex-1 min-w-0 w-full space-y-2.5">
+          <div id="sourceNoticeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span id="sourceNoticeText">Transkrip Siap</span>
+          </div>
+
+          <h2 id="videoTitle" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug break-words print-text-dark">
+            Judul Video
+          </h2>
+
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <span id="videoChannel" class="font-medium text-slate-700 dark:text-slate-300 truncate max-w-full">Channel</span>
+            <span class="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
+            <a id="openYoutubeLink" href="#" target="_blank" rel="noopener noreferrer" class="no-print text-red-600 dark:text-red-400 hover:underline inline-flex items-center gap-1">
+              Buka di YouTube
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </a>
+          </div>
+
+          <!-- Statistik Ringkas -->
+          <div id="transcriptStats" class="hidden flex flex-wrap gap-2 pt-1">
+            <span id="statWords" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300">0 kata</span>
+            <span id="statSegments" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300">0 segmen</span>
+            <span id="statLang" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300">Bahasa: -</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===================== AREA PREVIEW & AKSI TRANSKRIP ===================== -->
+      <div id="transcriptSection" class="hidden border-t border-slate-200/80 dark:border-slate-800">
+        <!-- Toolbar Aksi (Salin & Download DOC/PDF) -->
+        <div class="no-print px-4 sm:px-5 py-3.5 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200/70 dark:border-slate-800 flex flex-col gap-3">
+          <!-- Baris Atas: Judul Preview + Tombol Salin & Unduh -->
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100">Preview Transkrip</h3>
+
+            <div class="flex items-center gap-2">
+              <!-- Tombol Salin -->
+              <button
+                id="copyBtn"
+                type="button"
+                class="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                </svg>
+                <span>Salin</span>
+              </button>
+
+              <!-- Tombol Dropdown Download (.DOC / .PDF) -->
+              <div class="relative" id="downloadDropdownWrap">
+                <button
+                  id="downloadMenuBtn"
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-sm transition-colors"
+                >
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Download</span>
+                  <svg class="w-3.5 h-3.5 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+
+                <!-- Menu Pilihan Format -->
+                <div
+                  id="downloadMenu"
+                  role="menu"
+                  class="hidden absolute right-0 mt-2 w-60 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 z-40 animate-pop-in"
+                >
+                  <button
+                    id="downloadDocBtn"
+                    type="button"
+                    role="menuitem"
+                    class="w-full px-3.5 py-3 text-left flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <div class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                      <span class="text-[11px] font-bold tracking-tight">DOC</span>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">Format Word (.doc)</div>
+                      <div class="text-[11px] text-slate-500 dark:text-slate-400">Bisa diedit di Word / WPS</div>
+                    </div>
+                  </button>
+
+                  <div class="mx-3 my-1 border-t border-slate-100 dark:border-slate-800"></div>
+
+                  <button
+                    id="downloadPdfBtn"
+                    type="button"
+                    role="menuitem"
+                    class="w-full px-3.5 py-3 text-left flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <div class="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-950/70 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                      <span class="text-[11px] font-bold tracking-tight">PDF</span>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">Format PDF (.pdf)</div>
+                      <div class="text-[11px] text-slate-500 dark:text-slate-400">Rapi, tajam, siap dibagikan</div>
+                    </div>
+                  </button>
+
+                  <div class="mx-3 my-1 border-t border-slate-100 dark:border-slate-800"></div>
+
+                  <button
+                    id="printPdfBtn"
+                    type="button"
+                    role="menuitem"
+                    class="w-full px-3.5 py-2.5 text-left flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-slate-700 dark:text-slate-200">Cetak / Simpan PDF</div>
+                      <div class="text-[11px] text-slate-500 dark:text-slate-400">Untuk aksara Arab/Jepang/dll</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Baris Bawah: Pencarian Kata + Pengaturan Tampilan -->
+          <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+            <!-- Kotak Pencarian di dalam transkrip -->
+            <div class="relative flex-1 sm:max-w-xs">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                id="searchInput"
+                type="search"
+                placeholder="Cari kata dalam transkrip..."
+                aria-label="Cari kata dalam transkrip"
+                class="w-full min-h-[38px] pl-9 pr-14 py-1.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/70 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500/25 focus:border-red-500"
+              />
+              <span id="searchCount" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"></span>
+            </div>
+
+            <!-- Toggle Mode Tampilan & Timestamp -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex p-0.5 rounded-xl bg-slate-200/70 dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/50" role="group" aria-label="Mode tampilan">
+                <button id="modeLinesBtn" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-[10px] bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition-all">
+                  Per Baris
+                </button>
+                <button id="modeParagraphBtn" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-[10px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+                  Paragraf
+                </button>
+              </div>
+
+              <button
+                id="toggleTimestampBtn"
+                type="button"
+                aria-pressed="true"
+                class="min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 flex items-center gap-1.5 transition-colors"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Waktu: ON</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Isi Preview Transkrip -->
+        <div
+          id="transcriptContainer"
+          class="p-4 sm:p-6 max-h-[520px] sm:max-h-[600px] overflow-y-auto transcript-scroll text-sm sm:text-[15px] leading-relaxed text-slate-800 dark:text-slate-200 print-reset"
+        ></div>
+      </div>
+    </section>
+
+    <!-- ===================== INFORMASI RINGKAS SAAT KOSONG ===================== -->
+    <section id="featuresGrid" class="no-print grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-1.5">
+        <div class="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Akurat Sesuai Video</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Menarik teks subtitle asli YouTube langsung lengkap dengan penanda waktu presisi.</p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-1.5">
+        <div class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Ekspor DOC &amp; PDF</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Hasil dokumen rapi dan tajam, siap dibuka di Word, WPS Office HP, atau Google Docs.</p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-1.5">
+        <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Ringan di Android</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">Ukuran sangat kecil tanpa animasi berat, tombol nyaman disentuh di layar HP.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== FOOTER ===================== -->
+  <footer class="no-print py-6 px-4 text-center text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200/60 dark:border-slate-800/60">
+    <p>TranskripYT • Ringan, bersih, dan optimal untuk perangkat mobile &amp; desktop.</p>
+  </footer>
+
+  <!-- ===================== MODAL PENGATURAN BACKEND API ===================== -->
+  <div id="settingsModal" class="no-print hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-4 animate-pop-in">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Pengaturan API Transkrip</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Ubah endpoint jika backend di-host di domain terpisah.</p>
+        </div>
+        <button id="closeSettingsBtn" type="button" aria-label="Tutup pengaturan" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-2">
+        <label for="apiEndpointInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          URL Endpoint Backend
+        </label>
+        <input
+          id="apiEndpointInput"
+          type="text"
+          placeholder="/api/transcript"
+          class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-red-500/30"
+        />
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          Biarkan default <code class="px-1 rounded bg-slate-100 dark:bg-slate-800">/api/transcript</code> saat di-deploy di Vercel. Untuk menjaga keamanan, <code class="px-1 rounded bg-slate-100 dark:bg-slate-800">SUPADATA_API_KEY</code> wajib disimpan di Environment Variables Vercel, bukan di browser.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button id="resetSettingsBtn" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+          Reset Default
+        </button>
+        <div class="flex gap-2">
+          <button id="cancelSettingsBtn" type="button" class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            Batal
+          </button>
+          <button id="saveSettingsBtn" type="button" class="min-h-[40px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-semibold text-white">
+            Simpan
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== TOAST NOTIFICATION ===================== -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-200 max-w-[92vw]"
+  >
+    <div id="toastInner" class="px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+      <span id="toastText"></span>
+    </div>
+  </div>
+
+  <!-- ===================== LOGIKA JAVASCRIPT ===================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. KONSTANTA & STATE APLIKASI
+      // ============================================================
+      const STORAGE_KEYS = {
+        THEME: 'transkripyt_theme',
+        API_ENDPOINT: 'transkripyt_api_endpoint',
+        HISTORY: 'transkripyt_history_v1',
+      };
+
+      const DEFAULT_API_ENDPOINT = '/api/transcript';
+      const PLACEHOLDER_THUMB = 'https://placehold.co/1280x720/1e293b/f8fafc?text=Thumbnail+Video+YouTube';
+
+      // State global aplikasi untuk menyimpan data video & preferensi tampilan
+      const state = {
+        videoId: '',
+        videoUrl: '',
+        title: '',
+        channel: '',
+        durationSeconds: 0,
+        language: '',
+        sourceLabel: '',
+        isDemo: false,
+        segments: [],       // Array berisi { start: number(detik), duration: number, text: string }
+        viewMode: 'lines',  // 'lines' | 'paragraph'
+        showTimestamps: true,
+        searchQuery: '',
+        isLoading: false,
+        apiEndpoint: DEFAULT_API_ENDPOINT,
+      };
+
+      // Data contoh (hanya dipakai jika pengguna klik "Coba Contoh Demo" untuk menguji UI & export)
+      const DEMO_TRANSCRIPT = {
+        videoId: 'jNQXAC9IVRw',
+        videoUrl: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+        title: '[CONTOH DEMO] Cara Mengatur Waktu Belajar Efektif di Era Digital',
+        channel: 'Kanal Contoh Edukasi',
+        language: 'id (demo)',
+        sourceLabel: 'Data Contoh Demo (Bukan transkrip video asli)',
+        segments: [
+          { start: 0, duration: 4.5, text: 'Halo semuanya, selamat datang kembali di contoh tampilan TranskripYT.' },
+          { start: 4.5, duration: 5.0, text: 'Teks ini hanyalah data demo agar kamu bisa langsung mencoba fitur preview, pencarian kata, dan unduh file.' },
+          { start: 9.5, duration: 5.5, text: 'Saat website ini sudah di-deploy ke Vercel lengkap dengan file backend api/transcript.js, seluruh transkrip akan ditarik otomatis dari video YouTube asli.' },
+          { start: 15.0, duration: 4.8, text: 'Langkah pertama dalam belajar efektif adalah menentukan satu fokus utama setiap sesi belajar.' },
+          { start: 19.8, duration: 5.2, text: 'Hindari membuka terlalu banyak tab atau notifikasi media sosial agar konsentrasi tetap terjaga penuh.' },
+          { start: 25.0, duration: 5.0, text: 'Gunakan metode Pomodoro: belajar serius selama 25 menit, lalu istirahat ringan selama 5 menit.' },
+          { start: 30.0, duration: 5.5, text: 'Setelah selesai menonton materi video, kamu bisa mengunduh transkripnya dalam format DOC untuk dicatat ulang di Word atau WPS Office.' },
+          { start: 35.5, duration: 5.0, text: 'Atau pilih format PDF jika ingin dokumen yang rapi, ringan, dan siap dibagikan ke teman maupun kelompok belajar.' },
+          { start: 40.5, duration: 4.5, text: 'Terima kasih sudah mencoba TranskripYT. Semoga bermanfaat untuk produktivitasmu!' },
+        ],
+      };
+
+      // ============================================================
+      // 2. REFERENSI ELEMEN DOM
+      // ============================================================
+      const el = {
+        form: document.getElementById('transcriptForm'),
+        urlInput: document.getElementById('videoUrlInput'),
+        clearInputBtn: document.getElementById('clearInputBtn'),
+        pasteBtn: document.getElementById('pasteBtn'),
+        langSelect: document.getElementById('langSelect'),
+        fetchBtn: document.getElementById('fetchBtn'),
+        fetchIcon: document.getElementById('fetchIcon'),
+        fetchSpinner: document.getElementById('fetchSpinner'),
+        fetchBtnText: document.getElementById('fetchBtnText'),
+        loadDemoBtn: document.getElementById('loadDemoBtn'),
+        toggleManualBtn: document.getElementById('toggleManualBtn'),
+        historySection: document.getElementById('historySection'),
+        historyList: document.getElementById('historyList'),
+        clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+
+        manualPanel: document.getElementById('manualPanel'),
+        closeManualBtn: document.getElementById('closeManualBtn'),
+        manualTitleInput: document.getElementById('manualTitleInput'),
+        manualTextInput: document.getElementById('manualTextInput'),
+        applyManualBtn: document.getElementById('applyManualBtn'),
+
+        statusBanner: document.getElementById('statusBanner'),
+        statusIconWrap: document.getElementById('statusIconWrap'),
+        statusTitle: document.getElementById('statusTitle'),
+        statusMessage: document.getElementById('statusMessage'),
+        statusActions: document.getElementById('statusActions'),
+
+        loadingCard: document.getElementById('loadingCard'),
+        videoCard: document.getElementById('videoCard'),
+        thumbnailLink: document.getElementById('thumbnailLink'),
+        videoThumbnail: document.getElementById('videoThumbnail'),
+        durationBadge: document.getElementById('durationBadge'),
+        sourceNoticeBadge: document.getElementById('sourceNoticeBadge'),
+        sourceNoticeText: document.getElementById('sourceNoticeText'),
+        videoTitle: document.getElementById('videoTitle'),
+        videoChannel: document.getElementById('videoChannel'),
+        openYoutubeLink: document.getElementById('openYoutubeLink'),
+        transcriptStats: document.getElementById('transcriptStats'),
+        statWords: document.getElementById('statWords'),
+        statSegments: document.getElementById('statSegments'),
+        statLang: document.getElementById('statLang'),
+
+        transcriptSection: document.getElementById('transcriptSection'),
+        copyBtn: document.getElementById('copyBtn'),
+        downloadDropdownWrap: document.getElementById('downloadDropdownWrap'),
+        downloadMenuBtn: document.getElementById('downloadMenuBtn'),
+        downloadMenu: document.getElementById('downloadMenu'),
+        downloadDocBtn: document.getElementById('downloadDocBtn'),
+        downloadPdfBtn: document.getElementById('downloadPdfBtn'),
+        printPdfBtn: document.getElementById('printPdfBtn'),
+        searchInput: document.getElementById('searchInput'),
+        searchCount: document.getElementById('searchCount'),
+        modeLinesBtn: document.getElementById('modeLinesBtn'),
+        modeParagraphBtn: document.getElementById('modeParagraphBtn'),
+        toggleTimestampBtn: document.getElementById('toggleTimestampBtn'),
+        transcriptContainer: document.getElementById('transcriptContainer'),
+        featuresGrid: document.getElementById('featuresGrid'),
+
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        openSettingsBtn: document.getElementById('openSettingsBtn'),
+        settingsModal: document.getElementById('settingsModal'),
+        closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+        cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
+        resetSettingsBtn: document.getElementById('resetSettingsBtn'),
+        saveSettingsBtn: document.getElementById('saveSettingsBtn'),
+        apiEndpointInput: document.getElementById('apiEndpointInput'),
+
+        toast: document.getElementById('toast'),
+        toastInner: document.getElementById('toastInner'),
+        toastText: document.getElementById('toastText'),
+      };
+
+      // ============================================================
+      // 3. FUNGSI UTILITAS AMAN (SANITASI, FORMAT WAKTU, TOAST, URL)
+      // ============================================================
+      let toastTimer = null;
+
+      /**
+       * Menampilkan pesan notifikasi toast singkat tanpa memakai alert()
+       * @param {string} message - Pesan yang ingin ditampilkan
+       * @param {'default'|'success'|'error'} type - Jenis warna toast
+       */
+      function showToast(message, type = 'default') {
+        try {
+          el.toastText.textContent = message;
+          el.toastInner.className = 'px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 ';
+          if (type === 'success') {
+            el.toastInner.className += 'bg-emerald-600 text-white';
+          } else if (type === 'error') {
+            el.toastInner.className += 'bg-red-600 text-white';
+          } else {
+            el.toastInner.className += 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900';
+          }
+
+          el.toast.classList.remove('opacity-0', 'translate-y-3');
+          el.toast.classList.add('opacity-100', 'translate-y-0');
+
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            el.toast.classList.add('opacity-0', 'translate-y-3');
+            el.toast.classList.remove('opacity-100', 'translate-y-0');
+          }, 2600);
+        } catch (err) {
+          // Abaikan error UI minor
+        }
+      }
+
+      /**
+       * Meng-escape karakter HTML untuk mencegah XSS saat merender innerHTML
+       */
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /**
+       * Meng-escape karakter khusus untuk pencarian Regex aman
+       */
+      function escapeRegex(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      /**
+       * Mengubah detik menjadi format waktu MM:SS atau HH:MM:SS
+       */
+      function formatTimestamp(seconds) {
+        const s = Math.max(0, Math.floor(Number(seconds) || 0));
+        const hrs = Math.floor(s / 3600);
+        const mins = Math.floor((s % 3600) / 60);
+        const secs = s % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+      }
+
+      /**
+       * Membersihkan nama file agar aman disimpan di Android maupun Windows
+       */
+      function sanitizeFilename(name) {
+        const cleaned = String(name || 'transkrip-youtube')
+          .toLowerCase()
+          .replace(/\[contoh demo\]/gi, 'demo')
+          .replace(/[^a-z0-9\s-_]/gi, '')
+          .trim()
+          .replace(/\s+/g, '-')
+          .replace(/-+/g, '-')
+          .slice(0, 60);
+        return cleaned || 'transkrip-youtube';
+      }
+
+      /**
+       * Mengekstrak Video ID YouTube (11 karakter) dari berbagai format URL
+       * Mendukung watch?v=, youtu.be/, shorts/, live/, embed/, m.youtube.com, dan ID langsung
+       */
+      function extractVideoId(input) {
+        if (!input || typeof input !== 'string') return null;
+        const trimmed = input.trim();
+
+        // Jika pengguna langsung menempel 11 karakter Video ID
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+          return trimmed;
+        }
+
+        // Pastikan protokol tersedia agar URL parser valid
+        const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+        try {
+          const url = new URL(candidate);
+          const host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+
+          if (host === 'youtu.be') {
+            const id = url.pathname.split('/').filter(Boolean)[0];
+            return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+          }
+
+          if (host === 'youtube.com' || host === 'music.youtube.com' || host === 'youtube-nocookie.com') {
+            // Format watch?v=VIDEO_ID
+            const vParam = url.searchParams.get('v');
+            if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
+              return vParam;
+            }
+
+            // Format /shorts/ID, /embed/ID, /live/ID, /v/ID
+            const parts = url.pathname.split('/').filter(Boolean);
+            if (parts.length >= 2 && ['shorts', 'embed', 'live', 'v'].includes(parts[0])) {
+              const id = parts[1];
+              return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+            }
+          }
+        } catch (err) {
+          // Lanjut ke fallback regex di bawah
+        }
+
+        // Fallback regex untuk teks yang disalin dari tombol "Bagikan" beserta kalimat
+        const fallbackMatch = trimmed.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([a-zA-Z0-9_-]{11})/);
+        return fallbackMatch ? fallbackMatch[1] : null;
+      }
+
+      /**
+       * Mengelompokkan segmen pendek menjadi paragraf yang nyaman dibaca
+       */
+      function buildParagraphs(segments) {
+        if (!Array.isArray(segments) || segments.length === 0) return [];
+        const paragraphs = [];
+        let buffer = [];
+        let startSec = segments[0].start || 0;
+        let charCount = 0;
+
+        for (let i = 0; i < segments.length; i++) {
+          const seg = segments[i];
+          const text = String(seg.text || '').trim();
+          if (!text) continue;
+
+          if (buffer.length === 0) {
+            startSec = seg.start || 0;
+          }
+
+          buffer.push(text);
+          charCount += text.length;
+
+          const nextSeg = segments[i + 1];
+          const gap = nextSeg ? (nextSeg.start - (seg.start + (seg.duration || 2))) : 99;
+          const endsSentence = /[.!?…]$/.test(text);
+
+          // Buat paragraf baru jika cukup panjang atau ada jeda bicara panjang
+          if (
+            (charCount >= 320 && endsSentence) ||
+            charCount >= 460 ||
+            (gap > 2.8 && charCount >= 120) ||
+            i === segments.length - 1
+          ) {
+            paragraphs.push({
+              start: startSec,
+              text: buffer.join(' ').replace(/\s+/g, ' ').trim(),
+            });
+            buffer = [];
+            charCount = 0;
+          }
+        }
+
+        return paragraphs;
+      }
+
+      /**
+       * Menghitung total kata di dalam seluruh segmen transkrip
+       */
+      function countWords(segments) {
+        const allText = segments.map((s) => s.text).join(' ').trim();
+        if (!allText) return 0;
+        return allText.split(/\s+/).length;
+      }
+
+      /**
+       * Normalisasi karakter untuk PDF Helvetica bawaan jsPDF agar tidak muncul karakter rusak
+       */
+      function normalizeForPdfFont(text) {
+        return String(text || '')
+          .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+          .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+          .replace(/[\u2013\u2014\u2212]/g, '-')
+          .replace(/\u2026/g, '...')
+          .replace(/\u00A0/g, ' ')
+          .replace(/[\u200B-\u200D\uFEFF]/g, '')
+          // Hapus emoji astral di luar rentang Latin-1 agar font standar jsPDF tetap bersih
+          .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      /**
+       * Mendeteksi apakah teks didominasi aksara non-Latin (Arab, Jepang, Korea, dll)
+       */
+      function hasSignificantNonLatin(text) {
+        const sample = String(text || '').slice(0, 1500);
+        const nonLatinChars = sample.match(/[\u0400-\u1FFF\u3000-\uD7AF]/g);
+        return nonLatinChars && nonLatinChars.length > 10;
+      }
+
+      /**
+       * Memuat thumbnail HD YouTube dengan fallback otomatis jika 120x90 placeholder muncul
+       */
+      function loadThumbnailWithFallback(videoId) {
+        const img = el.videoThumbnail;
+        if (!videoId) {
+          img.src = PLACEHOLDER_THUMB;
+          return;
+        }
+
+        const candidates = [
+          `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+          `https://i.ytimg.com/vi/${videoId}/sddefault.jpg`,
+          `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+          PLACEHOLDER_THUMB,
+        ];
+
+        let step = 0;
+
+        const tryNext = () => {
+          step += 1;
+          if (step < candidates.length) {
+            img.src = candidates[step];
+          }
+        };
+
+        img.onload = () => {
+          // YouTube mengembalikan gambar abu-abu 120x90 jika resolusi maxres tidak tersedia
+          if (step < candidates.length - 2 && img.naturalWidth > 0 && img.naturalWidth <= 120) {
+            tryNext();
+          }
+        };
+
+        img.onerror = () => {
+          tryNext();
+        };
+
+        img.src = candidates[0];
+      }
+
+      // ============================================================
+      // 4. MANAJEMEN RIWAYAT LOKAL (RINGAN & OPSIONAL)
+      // ============================================================
+      function getHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.HISTORY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function saveToHistory(videoId, title) {
+        try {
+          const cleanTitle = (title || `Video ${videoId}`).slice(0, 48);
+          const filtered = getHistory().filter((item) => item.id !== videoId);
+          filtered.unshift({ id: videoId, title: cleanTitle });
+          localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(filtered.slice(0, 4)));
+          renderHistory();
+        } catch (err) {
+          // Abaikan jika localStorage penuh / diblokir
+        }
+      }
+
+      function renderHistory() {
+        const items = getHistory();
+        if (items.length === 0) {
+          el.historySection.classList.add('hidden');
+          el.historyList.innerHTML = '';
+          return;
+        }
+        el.historySection.classList.remove('hidden');
+        el.historyList.innerHTML = items
+          .map(
+            (item) => `
+            <button
+              type="button"
+              data-history-id="${escapeHtml(item.id)}"
+              class="max-w-full truncate px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs text-slate-700 dark:text-slate-300 transition-colors"
+              title="Muat ulang: ${escapeHtml(item.title)}"
+            >
+              ${escapeHtml(item.title)}
+            </button>
+          `
+          )
+          .join('');
+      }
+
+      // ============================================================
+      // 5. PENGATURAN BANNER STATUS & LOADING
+      // ============================================================
+      function hideStatus() {
+        el.statusBanner.classList.add('hidden');
+        el.statusActions.innerHTML = '';
+      }
+
+      function showStatus({ type = 'error', title, message, actions = [] }) {
+        const styles = {
+          error: 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-100',
+          warning: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-100',
+          info: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/70 text-blue-900 dark:text-blue-100',
+        };
+
+        const icons = {
+          error: '<svg class="w-5 h-5 text-red-600 dark:text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+          warning: '<svg class="w-5 h-5 text-amber-600 dark:text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+          info: '<svg class="w-5 h-5 text-blue-600 dark:text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+        };
+
+        el.statusBanner.className = `no-print rounded-2xl border p-4 sm:p-5 animate-fade-up ${styles[type] || styles.error}`;
+        el.statusIconWrap.innerHTML = icons[type] || icons.error;
+        el.statusTitle.textContent = title;
+        el.statusMessage.textContent = message;
+        el.statusActions.innerHTML = '';
+
+        actions.forEach((act) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = act.label;
+          btn.className = act.primary
+            ? 'px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition-opacity'
+            : 'px-3.5 py-2 rounded-xl bg-white/80 dark:bg-slate-800 border border-current/20 text-xs font-semibold hover:bg-white dark:hover:bg-slate-700 transition-colors';
+          btn.addEventListener('click', act.onClick);
+          el.statusActions.appendChild(btn);
+        });
+
+        el.statusBanner.classList.remove('hidden');
+      }
+
+      function setLoading(loading) {
+        state.isLoading = loading;
+        el.fetchBtn.disabled = loading;
+        if (loading) {
+          el.fetchIcon.classList.add('hidden');
+          el.fetchSpinner.classList.remove('hidden');
+          el.fetchBtnText.textContent = 'Mengambil...';
+          el.loadingCard.classList.remove('hidden');
+          el.featuresGrid.classList.add('hidden');
+          hideStatus();
+        } else {
+          el.fetchIcon.classList.remove('hidden');
+          el.fetchSpinner.classList.add('hidden');
+          el.fetchBtnText.textContent = 'Ambil Transkrip';
+          el.loadingCard.classList.add('hidden');
+        }
+      }
+
+      // ============================================================
+      // 6. PENGAMBILAN METADATA & TRANSKRIP ASLI (BACKEND /API)
+      // ============================================================
+      /**
+       * Mengambil judul & nama channel fallback via Noembed (CORS-friendly)
+       * hanya dipakai jika endpoint backend belum aktif / tidak mengembalikan metadata
+       */
+      async function fetchFallbackMetadata(videoId) {
+        const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(watchUrl)}`, {
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (data && data.title && !data.error) {
+            return {
+              title: String(data.title),
+              channel: String(data.author_name || 'YouTube'),
+            };
+          }
+        } catch (err) {
+          // Diam-diam fallback ke judul default
+        }
+        return null;
+      }
+
+      /**
+       * Memanggil backend serverless `/api/transcript` untuk mengambil transkrip akurat
+       */
+      async function handleFetchTranscript(rawUrl) {
+        const videoId = extractVideoId(rawUrl);
+        if (!videoId) {
+          showStatus({
+            type: 'error',
+            title: 'Link YouTube Tidak Valid',
+            message: 'Pastikan kamu menempel link video YouTube yang benar, misalnya https://www.youtube.com/watch?v=... atau https://youtu.be/...',
+          });
+          el.urlInput.focus();
+          return;
+        }
+
+        const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+        const lang = el.langSelect.value || 'auto';
+
+        setLoading(true);
+        el.transcriptSection.classList.add('hidden');
+
+        // Tampilkan thumbnail & metadata awal segera agar terasa cepat di Android
+        state.videoId = videoId;
+        state.videoUrl = watchUrl;
+        state.title = `Video YouTube (${videoId})`;
+        state.channel = 'Memuat info channel...';
+        state.isDemo = false;
+        state.segments = [];
+        renderVideoCardHeader(false);
+        el.videoCard.classList.remove('hidden');
+
+        // Jalankan metadata fallback paralel agar judul cepat tampil jika backend lambat
+        const metaPromise = fetchFallbackMetadata(videoId);
+
+        try {
+          const endpointBase = (state.apiEndpoint || DEFAULT_API_ENDPOINT).replace(/\/+$/, '');
+          const requestUrl = `${endpointBase}?url=${encodeURIComponent(watchUrl)}&lang=${encodeURIComponent(lang)}`;
+
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 32000);
+
+          let response;
+          try {
+            response = await fetch(requestUrl, {
+              method: 'GET',
+              headers: { Accept: 'application/json' },
+              signal: controller.signal,
+            });
+          } finally {
+            clearTimeout(timeoutId);
+          }
+
+          const contentType = response.headers.get('content-type') || '';
+          const isJson = contentType.includes('application/json');
+
+          // Jika bukan JSON atau status 404 pada Preview statis -> backend belum terpasang
+          if (response.status === 404 && !isJson) {
+            throw new Error('BACKEND_NOT_FOUND');
+          }
+
+          if (!isJson) {
+            throw new Error('BACKEND_INVALID_RESPONSE');
+          }
+
+          const data = await response.json();
+
+          if (!response.ok || !data || data.ok === false) {
+            const serverMsg = (data && data.error) ? data.error : `Server mengembalikan kode ${response.status}.`;
+            const err = new Error(serverMsg);
+            err.isServerMessage = true;
+            throw err;
+          }
+
+          if (!Array.isArray(data.segments) || data.segments.length === 0) {
+            const err = new Error('Video ini tidak memiliki subtitle/transkrip yang dapat diambil.');
+            err.isServerMessage = true;
+            throw err;
+          }
+
+          // Gunakan metadata dari server, atau fallback noembed jika kosong
+          const fallbackMeta = await metaPromise;
+          state.title = data.title || (fallbackMeta && fallbackMeta.title) || `Video YouTube (${videoId})`;
+          state.channel = data.channel || (fallbackMeta && fallbackMeta.channel) || 'YouTube';
+          state.language = data.language || lang;
+          state.sourceLabel = data.source === 'supadata'
+            ? 'Subtitle Akurat (via Supadata API)'
+            : data.source === 'youtube-transcript-plus'
+              ? 'Subtitle Asli YouTube'
+              : 'Transkrip Akurat';
+          state.segments = data.segments
+            .map((seg) => ({
+              start: Number(seg.start ?? seg.offset ?? 0) || 0,
+              duration: Number(seg.duration ?? 0) || 0,
+              text: String(seg.text || '').trim(),
+            }))
+            .filter((seg) => seg.text.length > 0);
+
+          if (state.segments.length > 0) {
+            const last = state.segments[state.segments.length - 1];
+            state.durationSeconds = Math.max(0, Math.round(last.start + (last.duration || 0)));
+          }
+
+          // Reset filter pencarian lama
+          state.searchQuery = '';
+          el.searchInput.value = '';
+          el.searchCount.classList.add('hidden');
+
+          renderVideoCardHeader(true);
+          renderTranscript();
+          el.transcriptSection.classList.remove('hidden');
+          saveToHistory(videoId, state.title);
+          showToast('Transkrip berhasil dimuat!', 'success');
+
+          // Scroll halus ke hasil di layar HP kecil
+          setTimeout(() => {
+            el.videoCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 120);
+        } catch (err) {
+          // Pastikan judul & channel tetap rapi memakai fallback noembed
+          const fallbackMeta = await metaPromise;
+          if (fallbackMeta) {
+            state.title = fallbackMeta.title;
+            state.channel = fallbackMeta.channel;
+            el.videoTitle.textContent = state.title;
+            el.videoChannel.textContent = state.channel;
+          } else {
+            el.videoChannel.textContent = 'YouTube';
+          }
+
+          el.sourceNoticeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70';
+          el.sourceNoticeText.textContent = 'Thumbnail dimuat • Menunggu Transkrip';
+
+          if (err.name === 'AbortError') {
+            showStatus({
+              type: 'error',
+              title: 'Waktu Permintaan Habis',
+              message: 'Server membutuhkan waktu terlalu lama untuk mengambil transkrip video ini. Silakan coba lagi beberapa saat.',
+              actions: [{ label: 'Coba Lagi', primary: true, onClick: () => handleFetchTranscript(rawUrl) }],
+            });
+          } else if (err.message === 'BACKEND_NOT_FOUND' || err.message === 'BACKEND_INVALID_RESPONSE' || err.name === 'TypeError') {
+            showStatus({
+              type: 'info',
+              title: 'Thumbnail Berhasil Dimuat — Backend Belum Aktif',
+              message: 'Browser memblokir pengambilan transkrip YouTube secara langsung (CORS). Supaya transkrip asli 100% akurat bisa otomatis ditarik, deploy project ini ke Vercel bersama file api/transcript.js (ikuti PANDUAN_GITHUB_VERCEL.md). Sementara itu, kamu bisa mencoba Contoh Demo atau Tempel Transkrip Manual untuk menguji ekspor DOC & PDF.',
+              actions: [
+                { label: 'Muat Contoh Demo', primary: true, onClick: loadDemo },
+                { label: 'Input Manual', onClick: openManualPanel },
+              ],
+            });
+          } else {
+            showStatus({
+              type: 'error',
+              title: 'Transkrip Tidak Dapat Diambil',
+              message: err.isServerMessage
+                ? err.message
+                : 'Terjadi kesalahan saat menghubungi server transkrip. Pastikan video bersifat publik dan memiliki subtitle.',
+              actions: [
+                { label: 'Input Manual', primary: true, onClick: openManualPanel },
+                { label: 'Coba Lagi', onClick: () => handleFetchTranscript(rawUrl) },
+              ],
+            });
+          }
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      // ============================================================
+      // 7. RENDER HEADER VIDEO & PREVIEW TRANSKRIP
+      // ============================================================
+      function renderVideoCardHeader(hasTranscript) {
+        loadThumbnailWithFallback(state.videoId);
+        el.thumbnailLink.href = state.videoUrl || '#';
+        el.openYoutubeLink.href = state.videoUrl || '#';
+        el.videoTitle.textContent = state.title || 'Video YouTube';
+        el.videoChannel.textContent = state.channel || 'YouTube';
+
+        if (hasTranscript && state.durationSeconds > 0) {
+          el.durationBadge.textContent = formatTimestamp(state.durationSeconds);
+          el.durationBadge.classList.remove('hidden');
+        } else {
+          el.durationBadge.classList.add('hidden');
+        }
+
+        if (hasTranscript) {
+          if (state.isDemo) {
+            el.sourceNoticeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70';
+          } else {
+            el.sourceNoticeBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70';
+          }
+          el.sourceNoticeText.textContent = state.sourceLabel || 'Transkrip Siap';
+
+          const totalWords = countWords(state.segments);
+          el.statWords.textContent = `${totalWords.toLocaleString('id-ID')} kata`;
+          el.statSegments.textContent = `${state.segments.length} segmen`;
+          el.statLang.textContent = `Bahasa: ${state.language || 'auto'}`;
+          el.transcriptStats.classList.remove('hidden');
+        } else {
+          el.transcriptStats.classList.add('hidden');
+        }
+      }
+
+      /**
+       * Membungkus kata yang cocok dengan tag <mark class="hl"> setelah di-escape aman
+       */
+      function highlightText(rawText, query) {
+        const escaped = escapeHtml(rawText);
+        if (!query) return escaped;
+        const regex = new RegExp(`(${escapeRegex(escapeHtml(query))})`, 'gi');
+        return escaped.replace(regex, '<mark class="hl">$1</mark>');
+      }
+
+      /**
+       * Merender isi area transkrip sesuai mode (Per Baris / Paragraf), timestamp, dan pencarian
+       */
+      function renderTranscript() {
+        const query = state.searchQuery.trim();
+        const container = el.transcriptContainer;
+
+        if (!state.segments.length) {
+          container.innerHTML = '<p class="text-slate-500 text-center py-6">Tidak ada isi transkrip.</p>';
+          return;
+        }
+
+        if (state.viewMode === 'paragraph') {
+          const paragraphs = buildParagraphs(state.segments);
+          const filtered = query
+            ? paragraphs.filter((p) => p.text.toLowerCase().includes(query.toLowerCase()))
+            : paragraphs;
+
+          if (query) {
+            el.searchCount.textContent = `${filtered.length} cocok`;
+            el.searchCount.classList.remove('hidden');
+          } else {
+            el.searchCount.classList.add('hidden');
+          }
+
+          if (filtered.length === 0) {
+            container.innerHTML = `<p class="text-center text-slate-500 dark:text-slate-400 py-8 text-sm">Kata <strong>"${escapeHtml(query)}"</strong> tidak ditemukan di transkrip.</p>`;
+            return;
+          }
+
+          container.innerHTML = filtered
+            .map((p) => {
+              const tsHtml = state.showTimestamps
+                ? `<span class="inline-block mr-2 px-1.5 py-0.5 text-[11px] font-semibold font-mono rounded bg-slate-100 dark:bg-slate-800 text-red-600 dark:text-red-400 align-baseline">[${formatTimestamp(p.start)}]</span>`
+                : '';
+              return `<p class="mb-4 last:mb-0 leading-7 text-slate-800 dark:text-slate-200 break-words print-text-dark">${tsHtml}${highlightText(p.text, query)}</p>`;
+            })
+            .join('');
+        } else {
+          const filtered = query
+            ? state.segments.filter((s) => s.text.toLowerCase().includes(query.toLowerCase()))
+            : state.segments;
+
+          if (query) {
+            el.searchCount.textContent = `${filtered.length} cocok`;
+            el.searchCount.classList.remove('hidden');
+          } else {
+            el.searchCount.classList.add('hidden');
+          }
+
+          if (filtered.length === 0) {
+            container.innerHTML = `<p class="text-center text-slate-500 dark:text-slate-400 py-8 text-sm">Kata <strong>"${escapeHtml(query)}"</strong> tidak ditemukan di transkrip.</p>`;
+            return;
+          }
+
+          container.innerHTML = filtered
+            .map((s) => {
+              const tsHtml = state.showTimestamps
+                ? `<a href="${escapeHtml(state.videoUrl)}&t=${Math.floor(s.start)}s" target="_blank" rel="noopener noreferrer" class="shrink-0 w-14 sm:w-16 pt-0.5 text-xs font-mono font-semibold text-red-600 dark:text-red-400 hover:underline select-none">${formatTimestamp(s.start)}</a>`
+                : '';
+              return `
+                <div class="flex gap-3 py-2 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0 items-start">
+                  ${tsHtml}
+                  <p class="flex-1 min-w-0 leading-relaxed text-slate-800 dark:text-slate-200 break-words print-text-dark">${highlightText(s.text, query)}</p>
+                </div>
+              `;
+            })
+            .join('');
+        }
+      }
+
+      /**
+       * Mengubah tampilan tombol toggle Per Baris / Paragraf dan Waktu ON/OFF
+       */
+      function syncViewControls() {
+        const activeClass = 'px-3 py-1.5 text-xs font-semibold rounded-[10px] bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition-all';
+        const inactiveClass = 'px-3 py-1.5 text-xs font-semibold rounded-[10px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+
+        el.modeLinesBtn.className = state.viewMode === 'lines' ? activeClass : inactiveClass;
+        el.modeParagraphBtn.className = state.viewMode === 'paragraph' ? activeClass : inactiveClass;
+
+        el.toggleTimestampBtn.setAttribute('aria-pressed', String(state.showTimestamps));
+        const tsSpan = el.toggleTimestampBtn.querySelector('span');
+        if (state.showTimestamps) {
+          el.toggleTimestampBtn.className = 'min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 flex items-center gap-1.5 transition-colors';
+          tsSpan.textContent = 'Waktu: ON';
+        } else {
+          el.toggleTimestampBtn.className = 'min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 flex items-center gap-1.5 transition-colors';
+          tsSpan.textContent = 'Waktu: OFF';
+        }
+      }
+
+      // ============================================================
+      // 8. FITUR DEMO & INPUT MANUAL PARSER
+      // ============================================================
+      function loadDemo() {
+        hideStatus();
+        el.featuresGrid.classList.add('hidden');
+        el.manualPanel.classList.add('hidden');
+
+        state.videoId = DEMO_TRANSCRIPT.videoId;
+        state.videoUrl = DEMO_TRANSCRIPT.videoUrl;
+        state.title = DEMO_TRANSCRIPT.title;
+        state.channel = DEMO_TRANSCRIPT.channel;
+        state.language = DEMO_TRANSCRIPT.language;
+        state.sourceLabel = DEMO_TRANSCRIPT.sourceLabel;
+        state.isDemo = true;
+        state.segments = DEMO_TRANSCRIPT.segments.map((s) => ({ ...s }));
+        state.durationSeconds = 45;
+        state.searchQuery = '';
+
+        el.urlInput.value = DEMO_TRANSCRIPT.videoUrl;
+        el.clearInputBtn.classList.remove('hidden');
+        el.searchInput.value = '';
+        el.searchCount.classList.add('hidden');
+
+        renderVideoCardHeader(true);
+        renderTranscript();
+        el.videoCard.classList.remove('hidden');
+        el.transcriptSection.classList.remove('hidden');
+        showToast('Contoh demo dimuat — silakan uji tombol Download!', 'success');
+
+        setTimeout(() => {
+          el.videoCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+
+      function openManualPanel() {
+        el.manualPanel.classList.remove('hidden');
+        if (state.title && !state.title.startsWith('Video YouTube (')) {
+          el.manualTitleInput.value = state.title;
+        }
+        el.manualTextInput.focus();
+        setTimeout(() => {
+          el.manualPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
+      }
+
+      /**
+       * Mengubah teks mentah salinan transkrip YouTube (berbagai format) menjadi array segmen terstruktur
+       */
+      function parseManualTranscript(rawText) {
+        const lines = String(rawText || '')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+        if (lines.length === 0) return [];
+
+        const toSeconds = (ts) => {
+          const parts = ts.split(':').map(Number);
+          if (parts.some(Number.isNaN)) return 0;
+          if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+          if (parts.length === 2) return parts[0] * 60 + parts[1];
+          return parts[0] || 0;
+        };
+
+        const segments = [];
+        let pendingTime = null;
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+
+          // Format baris hanya timestamp: "0:12" atau "1:02:15"
+          if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(line)) {
+            pendingTime = toSeconds(line);
+            continue;
+          }
+
+          // Format timestamp di awal baris: "[0:12] Halo" atau "0:12 - Halo"
+          const inlineMatch = line.match(/^[\[(]?(\d{1,2}:\d{2}(?::\d{2})?)[\])]?\s*[-–—]?\s*(.+)$/);
+          if (inlineMatch) {
+            segments.push({
+              start: toSeconds(inlineMatch[1]),
+              duration: 4,
+              text: inlineMatch[2].trim(),
+            });
+            pendingTime = null;
+            continue;
+          }
+
+          segments.push({
+            start: pendingTime !== null ? pendingTime : segments.length * 5,
+            duration: 4,
+            text: line,
+          });
+          pendingTime = null;
+        }
+
+        return segments;
+      }
+
+      function applyManualTranscript() {
+        const rawText = el.manualTextInput.value.trim();
+        if (!rawText) {
+          showToast('Silakan tempel teks transkrip terlebih dahulu.', 'error');
+          el.manualTextInput.focus();
+          return;
+        }
+
+        const parsed = parseManualTranscript(rawText);
+        if (parsed.length === 0) {
+          showToast('Teks transkrip tidak valid.', 'error');
+          return;
+        }
+
+        const typedUrl = el.urlInput.value.trim();
+        const extractedId = extractVideoId(typedUrl);
+
+        state.videoId = extractedId || state.videoId || '';
+        state.videoUrl = state.videoId ? `https://www.youtube.com/watch?v=${state.videoId}` : '';
+        state.title = el.manualTitleInput.value.trim() || state.title || 'Transkrip Video YouTube';
+        state.channel = state.channel && state.channel !== 'Memuat info channel...' ? state.channel : 'Input Manual';
+        state.language = el.langSelect.value === 'auto' ? 'Manual' : el.langSelect.value;
+        state.sourceLabel = 'Transkrip Manual (Siap Diekspor)';
+        state.isDemo = false;
+        state.segments = parsed;
+        state.durationSeconds = Math.round(parsed[parsed.length - 1].start || 0);
+        state.searchQuery = '';
+        el.searchInput.value = '';
+
+        hideStatus();
+        el.manualPanel.classList.add('hidden');
+        el.featuresGrid.classList.add('hidden');
+
+        renderVideoCardHeader(true);
+        renderTranscript();
+        el.videoCard.classList.remove('hidden');
+        el.transcriptSection.classList.remove('hidden');
+        showToast('Transkrip manual berhasil diformat!', 'success');
+      }
+
+      // ============================================================
+      // 9. SALIN TRANSKRIP & EKSPOR .DOC / .PDF
+      // ============================================================
+      function buildPlainText() {
+        const header = [
+          state.title || 'Transkrip Video YouTube',
+          `Channel: ${state.channel || '-'}`,
+          state.videoUrl ? `Link: ${state.videoUrl}` : '',
+          `Bahasa: ${state.language || '-'}`,
+          '----------------------------------------',
+          '',
+        ].filter(Boolean).join('\n');
+
+        let body = '';
+        if (state.viewMode === 'paragraph') {
+          body = buildParagraphs(state.segments)
+            .map((p) => (state.showTimestamps ? `[${formatTimestamp(p.start)}] ${p.text}` : p.text))
+            .join('\n\n');
+        } else {
+          body = state.segments
+            .map((s) => (state.showTimestamps ? `[${formatTimestamp(s.start)}] ${s.text}` : s.text))
+            .join('\n');
+        }
+
+        return header + body;
+      }
+
+      /**
+       * Menyalin teks transkrip ke clipboard menggunakan metode yang kompatibel di Android/iframe
+       */
+      function copyTranscript() {
+        if (!state.segments.length) return;
+        const text = buildPlainText();
+
+        try {
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.setAttribute('readonly', '');
+          textarea.style.position = 'fixed';
+          textarea.style.top = '-9999px';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.focus();
+          textarea.select();
+          textarea.setSelectionRange(0, textarea.value.length);
+          const ok = document.execCommand('copy');
+          document.body.removeChild(textarea);
+
+          if (ok) {
+            showToast('Transkrip berhasil disalin!', 'success');
+          } else {
+            throw new Error('execCommand false');
+          }
+        } catch (err) {
+          showToast('Gagal menyalin otomatis. Gunakan tombol Download.', 'error');
+        }
+      }
+
+      /**
+       * Memicu unduhan file Blob dengan aman di browser Android Chrome
+       */
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        }, 1800);
+      }
+
+      /**
+       * Ekspor transkrip menjadi dokumen Microsoft Word (.doc) rapi & valid
+       * Kompatibel penuh dengan Microsoft Word, WPS Office HP Android, dan Google Docs
+       */
+      function downloadAsDoc() {
+        if (!state.segments.length) return;
+
+        try {
+          const dateStr = new Date().toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          });
+          const totalWords = countWords(state.segments);
+
+          let contentHtml = '';
+          if (state.viewMode === 'paragraph') {
+            contentHtml = buildParagraphs(state.segments)
+              .map((p) => {
+                const ts = state.showTimestamps
+                  ? `<span style="color:#dc2626;font-weight:bold;font-size:10pt;">[${formatTimestamp(p.start)}] </span>`
+                  : '';
+                return `<p style="margin:0 0 10pt 0;line-height:1.65;text-align:justify;font-size:11pt;color:#1e293b;">${ts}${escapeHtml(p.text)}</p>`;
+              })
+              .join('');
+          } else if (state.showTimestamps) {
+            const rows = state.segments
+              .map(
+                (s, idx) => `
+                <tr style="background:${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+                  <td style="width:65pt;padding:5pt 8pt;border-bottom:1pt solid #e2e8f0;color:#dc2626;font-weight:bold;font-size:9.5pt;vertical-align:top;white-space:nowrap;">${formatTimestamp(s.start)}</td>
+                  <td style="padding:5pt 8pt;border-bottom:1pt solid #e2e8f0;color:#1e293b;font-size:10.5pt;line-height:1.5;vertical-align:top;">${escapeHtml(s.text)}</td>
+                </tr>`
+              )
+              .join('');
+            contentHtml = `<table style="width:100%;border-collapse:collapse;border-top:1pt solid #cbd5e1;">${rows}</table>`;
+          } else {
+            contentHtml = state.segments
+              .map((s) => `<p style="margin:0 0 6pt 0;line-height:1.55;font-size:11pt;color:#1e293b;">${escapeHtml(s.text)}</p>`)
+              .join('');
+          }
+
+          const urlRow = state.videoUrl
+            ? `<tr><td style="padding:2pt 0;color:#64748b;font-size:9.5pt;width:85pt;">Link Video</td><td style="padding:2pt 0;font-size:9.5pt;"><a href="${escapeHtml(state.videoUrl)}" style="color:#dc2626;text-decoration:none;">${escapeHtml(state.videoUrl)}</a></td></tr>`
+            : '';
+
+          // Template XML HTML khusus Microsoft Word agar margin, font, dan tabel tampil presisi
+          const docHtml = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(state.title)}</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  <style>
+    @page WordSection1 {
+      size: 21cm 29.7cm;
+      margin: 2cm 2cm 2cm 2cm;
+    }
+    div.WordSection1 { page: WordSection1; }
+    body {
+      font-family: Calibri, Arial, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="WordSection1">
+    <p style="margin:0 0 4pt 0;font-size:8.5pt;font-weight:bold;color:#dc2626;letter-spacing:1pt;text-transform:uppercase;">TRANSKRIP VIDEO YOUTUBE</p>
+    <h1 style="margin:0 0 12pt 0;font-size:17pt;color:#0f172a;line-height:1.3;">${escapeHtml(state.title)}</h1>
+
+    <table style="width:100%;border-collapse:collapse;background:#f8fafc;border-left:3pt solid #dc2626;margin-bottom:18pt;">
+      <tr><td style="padding:8pt 12pt;">
+        <table style="width:100%;border-collapse:collapse;">
+          <tr><td style="padding:2pt 0;color:#64748b;font-size:9.5pt;width:85pt;">Channel</td><td style="padding:2pt 0;color:#0f172a;font-size:9.5pt;font-weight:bold;">${escapeHtml(state.channel)}</td></tr>
+          ${urlRow}
+          <tr><td style="padding:2pt 0;color:#64748b;font-size:9.5pt;">Bahasa</td><td style="padding:2pt 0;color:#0f172a;font-size:9.5pt;">${escapeHtml(state.language || 'Otomatis')}</td></tr>
+          <tr><td style="padding:2pt 0;color:#64748b;font-size:9.5pt;">Jumlah Kata</td><td style="padding:2pt 0;color:#0f172a;font-size:9.5pt;">${totalWords.toLocaleString('id-ID')} kata (${state.segments.length} segmen)</td></tr>
+          <tr><td style="padding:2pt 0;color:#64748b;font-size:9.5pt;">Tanggal Unduh</td><td style="padding:2pt 0;color:#0f172a;font-size:9.5pt;">${escapeHtml(dateStr)}</td></tr>
+        </table>
+      </td></tr>
+    </table>
+
+    <h2 style="margin:0 0 10pt 0;font-size:12pt;color:#0f172a;border-bottom:1pt solid #e2e8f0;padding-bottom:4pt;">Isi Transkrip</h2>
+    ${contentHtml}
+
+    <p style="margin-top:22pt;padding-top:8pt;border-top:0.5pt solid #cbd5e1;font-size:8.5pt;color:#94a3b8;text-align:center;">
+      Dokumen dibuat menggunakan TranskripYT
+    </p>
+  </div>
+</body>
+</html>`;
+
+          // Tambahkan UTF-8 BOM (\ufeff) supaya huruf beraksen & tanda baca terbaca sempurna di Word
+          const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+          const filename = `transkrip-${sanitizeFilename(state.title)}.doc`;
+          triggerBlobDownload(blob, filename);
+          showToast('File Word (.doc) sedang diunduh!', 'success');
+        } catch (err) {
+          showToast('Gagal membuat file .doc. Silakan coba lagi.', 'error');
+        }
+      }
+
+      /**
+       * Ekspor transkrip menjadi dokumen PDF vektor asli (teks tajam & multi-halaman otomatis)
+       * Menggunakan jsPDF tanpa html2canvas sehingga super ringan dan stabil di HP Android
+       */
+      function downloadAsPdf() {
+        if (!state.segments.length) return;
+
+        // Periksa apakah teks banyak mengandung aksara non-Latin (Arab, Jepang, Korea, dll)
+        const sampleText = state.segments.slice(0, 20).map((s) => s.text).join(' ');
+        if (hasSignificantNonLatin(sampleText)) {
+          showStatus({
+            type: 'info',
+            title: 'Aksara Khusus Terdeteksi',
+            message: 'Transkrip ini mengandung aksara non-Latin (misalnya Arab/Jepang/Korea). Agar huruf tidak rusak, silakan gunakan tombol "Cetak / Simpan PDF" dari browser HP Android kamu.',
+            actions: [{ label: 'Buka Cetak / Simpan PDF', primary: true, onClick: () => window.print() }],
+          });
+          return;
+        }
+
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('Modul PDF sedang dimuat atau koneksi offline. Coba lagi sebentar.', 'error');
+          return;
+        }
+
+        try {
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({
+            orientation: 'portrait',
+            unit: 'mm',
+            format: 'a4',
+          });
+
+          const pageW = doc.internal.pageSize.getWidth();
+          const pageH = doc.internal.pageSize.getHeight();
+          const marginX = 18;
+          const contentW = pageW - marginX * 2;
+          const bottomLimit = pageH - 18;
+          let y = 18;
+
+          const ensureSpace = (neededHeight) => {
+            if (y + neededHeight > bottomLimit) {
+              doc.addPage();
+              y = 18;
+            }
+          };
+
+          // Aksen garis merah tipis di bagian atas halaman pertama
+          doc.setFillColor(220, 38, 38);
+          doc.rect(0, 0, pageW, 3.5, 'F');
+
+          // Label kecil
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8);
+          doc.setTextColor(220, 38, 38);
+          doc.text('TRANSKRIP VIDEO YOUTUBE', marginX, y);
+          y += 7;
+
+          // Judul Video (wrap otomatis jika panjang)
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(15);
+          doc.setTextColor(15, 23, 42);
+          const cleanTitle = normalizeForPdfFont(state.title) || 'Transkrip Video YouTube';
+          const titleLines = doc.splitTextToSize(cleanTitle, contentW);
+          doc.text(titleLines, marginX, y);
+          y += titleLines.length * 6.5 + 4;
+
+          // Kotak Metadata Video
+          const dateStr = new Date().toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          });
+          const metaLines = [
+            `Channel  : ${normalizeForPdfFont(state.channel) || '-'}`,
+            state.videoUrl ? `Link     : ${state.videoUrl}` : null,
+            `Bahasa   : ${normalizeForPdfFont(state.language) || 'Otomatis'}   |   ${countWords(state.segments).toLocaleString('id-ID')} kata   |   Diunduh: ${dateStr}`,
+          ].filter(Boolean);
+
+          const metaBoxH = metaLines.length * 5.2 + 7;
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(226, 232, 240);
+          doc.roundedRect(marginX, y, contentW, metaBoxH, 2, 2, 'FD');
+          doc.setFillColor(220, 38, 38);
+          doc.rect(marginX, y, 1.4, metaBoxH, 'F');
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.8);
+          doc.setTextColor(71, 85, 105);
+          metaLines.forEach((line, idx) => {
+            const wrapped = doc.splitTextToSize(line, contentW - 10);
+            doc.text(wrapped[0], marginX + 5, y + 6 + idx * 5.2);
+          });
+          y += metaBoxH + 8;
+
+          // Subjudul "Isi Transkrip"
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(11);
+          doc.setTextColor(15, 23, 42);
+          doc.text('Isi Transkrip', marginX, y);
+          y += 2.5;
+          doc.setDrawColor(226, 232, 240);
+          doc.setLineWidth(0.4);
+          doc.line(marginX, y, pageW - marginX, y);
+          y += 6.5;
+
+          // Render isi transkrip sesuai mode saat ini
+          if (state.viewMode === 'paragraph') {
+            const paragraphs = buildParagraphs(state.segments);
+            doc.setFontSize(10.5);
+
+            paragraphs.forEach((p) => {
+              const prefix = state.showTimestamps ? `[${formatTimestamp(p.start)}] ` : '';
+              const cleanPara = normalizeForPdfFont(prefix + p.text);
+              if (!cleanPara) return;
+
+              doc.setFont('helvetica', 'normal');
+              doc.setTextColor(30, 41, 59);
+              const wrapped = doc.splitTextToSize(cleanPara, contentW);
+
+              wrapped.forEach((line) => {
+                ensureSpace(5.6);
+                doc.text(line, marginX, y);
+                y += 5.4;
+              });
+              y += 3.2;
+            });
+          } else {
+            const tsColW = state.showTimestamps ? 18 : 0;
+            const textW = contentW - tsColW;
+            const lineHeight = 5.2;
+
+            state.segments.forEach((s) => {
+              const cleanSeg = normalizeForPdfFont(s.text);
+              if (!cleanSeg) return;
+
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(10);
+              const wrapped = doc.splitTextToSize(cleanSeg, textW);
+              const blockH = wrapped.length * lineHeight + 2;
+
+              ensureSpace(Math.min(blockH, 20));
+
+              if (state.showTimestamps) {
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(8.8);
+                doc.setTextColor(220, 38, 38);
+                doc.text(formatTimestamp(s.start), marginX, y);
+              }
+
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(10);
+              doc.setTextColor(30, 41, 59);
+              wrapped.forEach((line, i) => {
+                if (i > 0) ensureSpace(lineHeight + 1);
+                doc.text(line, marginX + tsColW, y);
+                y += lineHeight;
+              });
+              y += 1.6;
+            });
+          }
+
+          // Tambahkan footer & nomor halaman di setiap halaman
+          const totalPages = doc.internal.getNumberOfPages();
+          for (let p = 1; p <= totalPages; p++) {
+            doc.setPage(p);
+            doc.setDrawColor(226, 232, 240);
+            doc.setLineWidth(0.25);
+            doc.line(marginX, pageH - 12, pageW - marginX, pageH - 12);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(148, 163, 184);
+            doc.text('Dibuat dengan TranskripYT', marginX, pageH - 7.5);
+            doc.text(`Halaman ${p} dari ${totalPages}`, pageW - marginX, pageH - 7.5, { align: 'right' });
+          }
+
+          const filename = `transkrip-${sanitizeFilename(state.title)}.pdf`;
+          doc.save(filename);
+          showToast('File PDF (.pdf) berhasil dibuat!', 'success');
+        } catch (err) {
+          showToast('Gagal membuat PDF. Kamu bisa mencoba opsi Cetak / Simpan PDF.', 'error');
+        }
+      }
+
+      // ============================================================
+      // 10. EVENT LISTENERS & INISIALISASI
+      // ============================================================
+      function closeDownloadMenu() {
+        el.downloadMenu.classList.add('hidden');
+        el.downloadMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      function initEventListeners() {
+        // Submit form ambil transkrip
+        el.form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = el.urlInput.value.trim();
+          if (!val) {
+            showToast('Masukkan link video YouTube terlebih dahulu.', 'error');
+            el.urlInput.focus();
+            return;
+          }
+          handleFetchTranscript(val);
+        });
+
+        // Tampilkan tombol silang saat ada teks di input
+        el.urlInput.addEventListener('input', () => {
+          if (el.urlInput.value.trim().length > 0) {
+            el.clearInputBtn.classList.remove('hidden');
+          } else {
+            el.clearInputBtn.classList.add('hidden');
+          }
+        });
+
+        el.clearInputBtn.addEventListener('click', () => {
+          el.urlInput.value = '';
+          el.clearInputBtn.classList.add('hidden');
+          el.urlInput.focus();
+        });
+
+        // Tombol Tempel (Paste) satu ketuk — sangat praktis di HP Android
+        el.pasteBtn.addEventListener('click', async () => {
+          try {
+            if (!navigator.clipboard || !navigator.clipboard.readText) {
+              throw new Error('Clipboard API unavailable');
+            }
+            const text = await navigator.clipboard.readText();
+            if (text && text.trim()) {
+              el.urlInput.value = text.trim();
+              el.clearInputBtn.classList.remove('hidden');
+              showToast('Link ditempel!', 'success');
+              if (extractVideoId(text.trim())) {
+                handleFetchTranscript(text.trim());
+              }
+            } else {
+              showToast('Clipboard masih kosong.', 'default');
+            }
+          } catch (err) {
+            el.urlInput.focus();
+            showToast('Tahan kolom input lalu pilih Tempel (Paste).', 'default');
+          }
+        });
+
+        // Demo & Panel Manual
+        el.loadDemoBtn.addEventListener('click', loadDemo);
+        el.toggleManualBtn.addEventListener('click', openManualPanel);
+        el.closeManualBtn.addEventListener('click', () => el.manualPanel.classList.add('hidden'));
+        el.applyManualBtn.addEventListener('click', applyManualTranscript);
+
+        // Klik riwayat terakhir
+        el.historyList.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-history-id]');
+          if (!btn) return;
+          const id = btn.getAttribute('data-history-id');
+          if (id) {
+            const url = `https://www.youtube.com/watch?v=${id}`;
+            el.urlInput.value = url;
+            el.clearInputBtn.classList.remove('hidden');
+            handleFetchTranscript(url);
+          }
+        });
+
+        el.clearHistoryBtn.addEventListener('click', () => {
+          try {
+            localStorage.removeItem(STORAGE_KEYS.HISTORY);
+          } catch (err) {
+            // Abaikan
+          }
+          renderHistory();
+          showToast('Riwayat dihapus.');
+        });
+
+        // Pencarian cepat di transkrip
+        el.searchInput.addEventListener('input', () => {
+          state.searchQuery = el.searchInput.value;
+          renderTranscript();
+        });
+
+        // Toggle tampilan Per Baris vs Paragraf
+        el.modeLinesBtn.addEventListener('click', () => {
+          state.viewMode = 'lines';
+          syncViewControls();
+          renderTranscript();
+        });
+
+        el.modeParagraphBtn.addEventListener('click', () => {
+          state.viewMode = 'paragraph';
+          syncViewControls();
+          renderTranscript();
+        });
+
+        // Toggle Timestamp ON/OFF
+        el.toggleTimestampBtn.addEventListener('click', () => {
+          state.showTimestamps = !state.showTimestamps;
+          syncViewControls();
+          renderTranscript();
+        });
+
+        // Salin & Dropdown Download
+        el.copyBtn.addEventListener('click', copyTranscript);
+
+        el.downloadMenuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isHidden = el.downloadMenu.classList.contains('hidden');
+          if (isHidden) {
+            el.downloadMenu.classList.remove('hidden');
+            el.downloadMenuBtn.setAttribute('aria-expanded', 'true');
+          } else {
+            closeDownloadMenu();
+          }
+        });
+
+        el.downloadDocBtn.addEventListener('click', () => {
+          closeDownloadMenu();
+          downloadAsDoc();
+        });
+
+        el.downloadPdfBtn.addEventListener('click', () => {
+          closeDownloadMenu();
+          downloadAsPdf();
+        });
+
+        el.printPdfBtn.addEventListener('click', () => {
+          closeDownloadMenu();
+          window.print();
+        });
+
+        // Tutup dropdown saat mengetuk area luar
+        document.addEventListener('click', (e) => {
+          if (!el.downloadDropdownWrap.contains(e.target)) {
+            closeDownloadMenu();
+          }
+        });
+
+        // Tutup modal/dropdown dengan tombol Escape
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeDownloadMenu();
+            el.settingsModal.classList.add('hidden');
+          }
+        });
+
+        // Ganti Tema Terang / Gelap
+        el.themeToggleBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          try {
+            localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+          } catch (err) {
+            // Abaikan
+          }
+        });
+
+        // Modal Pengaturan Endpoint API
+        el.openSettingsBtn.addEventListener('click', () => {
+          el.apiEndpointInput.value = state.apiEndpoint;
+          el.settingsModal.classList.remove('hidden');
+        });
+
+        const closeSettings = () => el.settingsModal.classList.add('hidden');
+        el.closeSettingsBtn.addEventListener('click', closeSettings);
+        el.cancelSettingsBtn.addEventListener('click', closeSettings);
+        el.settingsModal.addEventListener('click', (e) => {
+          if (e.target === el.settingsModal) closeSettings();
+        });
+
+        el.resetSettingsBtn.addEventListener('click', () => {
+          el.apiEndpointInput.value = DEFAULT_API_ENDPOINT;
+        });
+
+        el.saveSettingsBtn.addEventListener('click', () => {
+          const val = el.apiEndpointInput.value.trim() || DEFAULT_API_ENDPOINT;
+          state.apiEndpoint = val;
+          try {
+            localStorage.setItem(STORAGE_KEYS.API_ENDPOINT, val);
+          } catch (err) {
+            // Abaikan
+          }
+          closeSettings();
+          showToast('Endpoint API disimpan!', 'success');
+        });
+      }
+
+      // Inisialisasi awal saat DOM selesai dimuat
+      function initApp() {
+        try {
+          const savedEndpoint = localStorage.getItem(STORAGE_KEYS.API_ENDPOINT);
+          if (savedEndpoint) state.apiEndpoint = savedEndpoint;
+        } catch (err) {
+          // Abaikan
+        }
+
+        syncViewControls();
+        renderHistory();
+        initEventListeners();
+      }
+
+      initApp();
+    })();
+  </script>
+</body>
+</html>
