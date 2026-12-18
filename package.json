@@ -1,0 +1,10 @@
+{
+  "name": "transkripyt-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Website ekstraktor transkrip video YouTube ringan dengan ekspor DOC dan PDF",
+  "dependencies": {
+    "youtube-transcript-plus": "^1.0.0"
+  }
+}
