@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/transcript.js": {
+      "maxDuration": 30
+    }
+  }
+}
